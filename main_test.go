@@ -35,14 +35,22 @@ func TestCCET(t *testing.T) {
 			expectedExit: 2,
 		},
 		{
-			name:         "failing command - exit 1",
-			command:      []string{"sh", "-c", "exit 1"},
+			name:         "failing command - exit 1 without stderr",
+			command:      []string{"sh", "-c", "echo stdout; exit 1"},
 			expectedExit: 2,
+			expectedOutput: "", // stdout is redirected to stderr, so stdout should be empty
+			expectedError: "stdout\n", // stdout should be redirected to stderr
+		},
+		{
+			name:         "failing command - exit 1 with stderr",
+			command:      []string{"sh", "-c", "echo error >&2; exit 1"},
+			expectedExit: 1, // should keep exit code 1 when stderr exists
+			expectedError: "error\n",
 		},
 		{
 			name:         "failing command - exit 42",
 			command:      []string{"sh", "-c", "exit 42"},
-			expectedExit: 2,
+			expectedExit: 42, // should keep original exit code
 		},
 		{
 			name:         "non-existent command",
@@ -51,17 +59,36 @@ func TestCCET(t *testing.T) {
 			expectedError: "exec: \"nonexistent-command-that-should-not-exist\"",
 		},
 		{
-			name:         "command with stderr output",
-			command:      []string{"sh", "-c", "echo error >&2; exit 1"},
-			expectedExit: 2,
-			expectedError: "error\n",
-		},
-		{
-			name:         "command with both stdout and stderr",
+			name:         "command with both stdout and stderr exit 0",
 			command:      []string{"sh", "-c", "echo stdout; echo stderr >&2; exit 0"},
 			expectedExit: 0,
 			expectedOutput: "stdout\n",
 			expectedError: "stderr\n",
+		},
+		{
+			name:         "command with both stdout and stderr exit 1",
+			command:      []string{"sh", "-c", "echo stdout; echo stderr >&2; exit 1"},
+			expectedExit: 1, // should keep exit code 1 when stderr exists
+			expectedOutput: "stdout\n",
+			expectedError: "stderr\n",
+		},
+		{
+			name:         "exit 1 with only stdout",
+			command:      []string{"sh", "-c", "echo 'only stdout'; exit 1"},
+			expectedExit: 2,
+			expectedOutput: "", // stdout is redirected to stderr, so stdout should be empty
+			expectedError: "only stdout\n", // stdout redirected to stderr
+		},
+		{
+			name:         "exit 2 without output",
+			command:      []string{"sh", "-c", "exit 2"},
+			expectedExit: 2, // should keep original exit code
+		},
+		{
+			name:         "exit 3 with stdout",
+			command:      []string{"sh", "-c", "echo test; exit 3"},
+			expectedExit: 3, // should keep original exit code
+			expectedOutput: "test\n",
 		},
 	}
 
@@ -103,4 +130,3 @@ func TestCCET(t *testing.T) {
 		})
 	}
 }
-

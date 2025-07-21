@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,20 +20,43 @@ func main() {
 	// Create command
 	cmd := exec.Command(command, args...)
 
-	// Connect stdin, stdout, stderr
+	// Connect stdin
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+
+	// Create buffers to capture stdout and stderr
+	var stdoutBuf, stderrBuf bytes.Buffer
+	
+	// Capture output in buffers
+	cmd.Stdout = &stdoutBuf
+	cmd.Stderr = &stderrBuf
 
 	// Run the command
 	err := cmd.Run()
 	
-	// Handle exit status
+	// Write captured stderr to actual stderr
+	if stderrBuf.Len() > 0 {
+		os.Stderr.Write(stderrBuf.Bytes())
+	}
+	
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
-			// Command exited with non-zero status
-			// Always exit with status 2 for ClaudeCode hooks
-			os.Exit(2)
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			// Get the actual exit code
+			exitCode := exitErr.ExitCode()
+			
+			// Check if exit code is 1 and stderr is empty
+			if exitCode == 1 && stderrBuf.Len() == 0 {
+				// Redirect stdout to stderr
+				if stdoutBuf.Len() > 0 {
+					os.Stderr.Write(stdoutBuf.Bytes())
+				}
+				os.Exit(2)
+			}
+			
+			// For all other cases, write stdout normally
+			if stdoutBuf.Len() > 0 {
+				os.Stdout.Write(stdoutBuf.Bytes())
+			}
+			os.Exit(exitCode)
 		}
 		// Command failed to start
 		fmt.Fprintf(os.Stderr, "ccet: failed to execute command: %v\n", err)
@@ -40,5 +64,9 @@ func main() {
 	}
 
 	// Command succeeded with status 0
+	// Write stdout normally
+	if stdoutBuf.Len() > 0 {
+		os.Stdout.Write(stdoutBuf.Bytes())
+	}
 	os.Exit(0)
 }
